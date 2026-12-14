@@ -1,5 +1,6 @@
 
 import requests
+import os
 
 from fastapi import FastAPI, HTTPException, Header
 from docker_service import (
@@ -27,6 +28,29 @@ app = FastAPI(
     description="API de gestion des conteneurs Docker",
     version="1.0.0"
 )
+
+def check_token(authorization: str | None, write: bool = False):
+    admin_token = os.getenv("API_TOKEN_ADMIN")
+    reader_token = os.getenv("API_TOKEN_READER")
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Token manquant")
+
+    token = authorization.removeprefix("Bearer ").strip()
+
+    if not admin_token or not reader_token:
+        raise HTTPException(status_code=500, detail="Configuration des tokens manquante")
+
+    if token == admin_token:
+        return
+
+    if token == reader_token:
+        if write:
+            raise HTTPException(status_code=403, detail="Accès réservé à l'administrateur")
+        return
+
+    raise HTTPException(status_code=401, detail="Token invalide")
+    
 def require_reader_or_admin(
     authorization: str | None = Header(default=None)
 ):
