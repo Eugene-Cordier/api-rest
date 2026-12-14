@@ -29,6 +29,9 @@ app = FastAPI(
     version="1.0.0"
 )
 
+#-------------------------------------------------------------------------- #
+#             TKOENS Verification        #
+
 def check_token(authorization: str | None, write: bool = False):
     admin_token = os.getenv("API_TOKEN_ADMIN")
     reader_token = os.getenv("API_TOKEN_READER")
@@ -50,7 +53,10 @@ def check_token(authorization: str | None, write: bool = False):
         return
 
     raise HTTPException(status_code=401, detail="Token invalide")
-    
+
+#-------------------------------------------------------------------------- #
+#      Headers Authentication          #
+
 def require_reader_or_admin(
     authorization: str | None = Header(default=None)
 ):
@@ -84,6 +90,21 @@ def require_admin(
 
         raise HTTPException(status_code=401, detail="Token invalide")
 
+#-------------------------------------------------------------------------- #
+
+class ContainerCreate(BaseModel):
+    name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
+    image: str
+
+ALLOWED_IMAGES = {
+    "nginx:alpine",
+    "redis:alpine",
+    "httpd:alpine"
+}
+
+#-------------------------------------------------------------------------- #
+#        ROUTES        #
+
 @app.get("/health", summary="Vérifier l'état de l'API")
 def health():
     return {"status": "ok"}
@@ -97,7 +118,6 @@ def health():
 def list_containers():
     return get_managed_containers()
 
-
 @app.get(
     "/containers/{container_id}",
     summary="Consulter un conteneur géré",
@@ -106,7 +126,6 @@ def list_containers():
         404: {"description": "Conteneur introuvable"}
     }
 )
-
 def read_container(container_id: str):
     container = get_managed_container(container_id)
 
@@ -117,18 +136,6 @@ def read_container(container_id: str):
         )
 
     return container
-
-
-class ContainerCreate(BaseModel):
-    name: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
-    image: str
-
-ALLOWED_IMAGES = {
-    "nginx:alpine",
-    "redis:alpine",
-    "httpd:alpine"
-}
-
 
 @app.post(
     "/containers",
