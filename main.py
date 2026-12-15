@@ -1,14 +1,10 @@
 
 import requests
 import os
+import secrets
 
 from fastapi import FastAPI, HTTPException, Header
-from docker_service import (
-    get_managed_containers,
-    get_managed_container
-)
 from pydantic import BaseModel, Field
-from docker_service import create_container
 
 from docker_service import (
     get_managed_containers,
@@ -115,7 +111,10 @@ def health():
     summary="Lister les conteneurs gérés",
     responses={401: {"description": "Non authentifié"}}
 )
-def list_containers():
+def list_containers(
+    authorization: str | None = Header(default=None)
+):
+    check_token(authorization)
     return get_managed_containers()
 
 @app.get(
@@ -126,7 +125,11 @@ def list_containers():
         404: {"description": "Conteneur introuvable"}
     }
 )
-def read_container(container_id: str):
+def read_container(
+    container_id: str,
+    authorization: str | None = Header(default=None)
+    ):
+    check_token(authorization)
     container = get_managed_container(container_id)
 
     if container is None:
@@ -147,7 +150,11 @@ def read_container(container_id: str):
         422: {"description": "Données invalides"}
     }
 )
-def create_new_container(data: ContainerCreate):
+def create_new_container(
+    data: ContainerCreate,
+    authorization: str | None = Header(default=None)
+    ):
+    check_token(authorization, write=True)
     if data.image not in ALLOWED_IMAGES:
         raise HTTPException(
             status_code=422,
@@ -177,7 +184,11 @@ def create_new_container(data: ContainerCreate):
         409: {"description": "Conteneur déjà arrêté"}
     }
 )
-def stop_managed_container(container_id: str):
+def stop_managed_container(
+    container_id: str,
+    authorization: str | None = Header(default=None)
+    ):
+    check_token(authorization, write=True)
     container = get_managed_container(container_id)
 
     if container is None:
@@ -198,7 +209,11 @@ def stop_managed_container(container_id: str):
         409: {"description": "Conteneur déjà démarré"}
     }
 )
-def start_managed_container(container_id: str):
+def start_managed_container(
+    container_id: str,
+    authorization: str | None = Header(default=None)
+    ):
+    check_token(authorization, write=True)
     container = get_managed_container(container_id)
 
     if container is None:
@@ -219,7 +234,11 @@ def start_managed_container(container_id: str):
         404: {"description": "Conteneur introuvable"}
     }
 )
-def delete_managed_container(container_id: str):
+def delete_managed_container(
+    container_id: str,
+    authorization: str | None = Header(default=None)
+    ):
+    check_token(authorization, write=True)
     container = get_managed_container(container_id)
 
     if container is None:
