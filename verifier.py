@@ -62,20 +62,50 @@ def lire_env(chemin=".env"):
 
 
 class Verificateur:
+    
     def __init__(self, api, env):
         self.api_url = api.rstrip("/")
-        self.docker_url = env.get("VERIF_DOCKER_API_URL", "http://127.0.0.1:2375").rstrip("/")
-        self.netbox_url = env.get("VERIF_NETBOX_URL", "http://127.0.0.1:8080").rstrip("/")
+
+        # Détection automatique de GitHub Codespaces
+        codespace_name = env.get("CODESPACE_NAME")
+        forwarding_domain = env.get(
+            "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN",
+            "app.github.dev"
+        )
+
+        # URL de l'API Docker
+        self.docker_url = env.get(
+            "VERIF_DOCKER_API_URL",
+            "http://127.0.0.1:2375"
+        ).rstrip("/")
+
+        # URL de NetBox : Codespaces ou environnement local
+        if codespace_name:
+            netbox_default = (
+                f"https://{codespace_name}-8080.{forwarding_domain}"
+            )
+        else:
+            netbox_default = "http://127.0.0.1:8080"
+
+        self.netbox_url = env.get(
+            "VERIF_NETBOX_URL",
+            netbox_default
+        ).rstrip("/")
+
         self.netbox_token = env.get("NETBOX_TOKEN", "")
+
         self.jetons = {
             "admin": env.get("API_TOKEN_ADMIN", ""),
             "lecteur": env.get("API_TOKEN_READER", ""),
             "inconnu": "jeton-que-personne-n-a-emis",
         }
+
         self.secret_webhook = env.get("WEBHOOK_SECRET", "")
-        self.resultats = {}   # bloc -> [(libellé, réussi, détail)]
+        self.resultats = {}
         self.bloc = None
-        self.suffixe = "".join(random.choices(string.ascii_lowercase + string.digits, k=5))
+        self.suffixe = "".join(
+            random.choices(string.ascii_lowercase + string.digits, k=5)
+        )
 
     # ---- accès aux trois services -------------------------------------------------
 
