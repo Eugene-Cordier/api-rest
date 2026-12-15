@@ -1,6 +1,7 @@
 
 import requests
 import os
+import secrets
 
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
@@ -23,12 +24,15 @@ from dotenv import load_dotenv
 
 
 load_dotenv()
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 
 app = FastAPI(
     title="Micro API Administration",
     description="API de gestion des conteneurs Docker",
     version="1.0.0"
 )
+
+remediations_total = 0
 
 #-------------------------------------------------------------------------- #
 #             TOKENS Verification        #
@@ -68,6 +72,9 @@ ALLOWED_IMAGES = {
     "httpd:alpine"
 }
 
+class Alert(BaseModel):
+    alert: str = Field(pattern="^container_down$")
+    container: str = Field(pattern="^[a-z][a-z0-9-]{1,30}$")
 #-------------------------------------------------------------------------- #
 #        ROUTES        #
 
@@ -221,3 +228,50 @@ def delete_managed_container(
     delete_virtual_machine(container["name"])
 
     return None        
+
+@app.post("/webhooks/alerts", status_code=202)
+def receive_alert(
+    data: Alert,
+    x_webhook_secret: str | None = Header(
+        default=None,
+        alias="X-Webhook-Secret"
+    )
+):
+    global remediations_total
+
+    # Vérifier le secret du webhook
+    if (
+        not WEBHOOK_SECRET
+        or not x_webhook_secret
+        or not secrets.compare_digest(x_webhook_secret, WEBHOOK_SECRET)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Secret de webhook absent ou invalide"
+        )
+
+    # Chercher le conteneur parmi les conteneurs gérés
+    container = next(
+        (
+            item for item in get_managed_containers()
+            if item["name"] == data.container
+        ),
+        None
+    )
+
+    if container is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conteneur inconnu ou non géré"
+        )
+
+    # Redémarrer uniquement s'il n'est pas déjà en fonctionnement
+    if container["state"] != "running":
+        start_container(container["id"])
+        update_virtual_machine(container["name"], "active")
+        remediations_total += 1
+
+    return {
+        "status": "accepted",
+        "container": container["name"]
+    }    
