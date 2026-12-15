@@ -1,7 +1,6 @@
 
 import requests
 import os
-import secrets
 
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
@@ -14,6 +13,12 @@ from docker_service import (
     start_container,
     delete_container
 )  
+from netbox_service import (
+    create_virtual_machine,
+    update_virtual_machine,
+    delete_virtual_machine
+)
+
 from dotenv import load_dotenv
 
 
@@ -26,7 +31,7 @@ app = FastAPI(
 )
 
 #-------------------------------------------------------------------------- #
-#             TKOENS Verification        #
+#             TOKENS Verification        #
 
 def check_token(authorization: str | None, write: bool = False):
     admin_token = os.getenv("API_TOKEN_ADMIN")
@@ -50,41 +55,6 @@ def check_token(authorization: str | None, write: bool = False):
 
     raise HTTPException(status_code=401, detail="Token invalide")
 
-#-------------------------------------------------------------------------- #
-#      Headers Authentication          #
-
-def require_reader_or_admin(
-    authorization: str | None = Header(default=None)
-):
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Token manquant ou invalide")
-
-    token = authorization.replace("Bearer ", "", 1)
-
-    admin_token = os.getenv("API_TOKEN_ADMIN", "")
-    reader_token = os.getenv("API_TOKEN_READER", "")
-
-    if (
-        not secrets.compare_digest(token, admin_token)
-        and not secrets.compare_digest(token, reader_token)
-    ):
-        raise HTTPException(status_code=401, detail="Token invalide")
-
-
-def require_admin(
-    authorization: str | None = Header(default=None)
-):
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Token manquant ou invalide")
-
-    token = authorization.replace("Bearer ", "", 1)
-    admin_token = os.getenv("API_TOKEN_ADMIN", "")
-
-    if not secrets.compare_digest(token, admin_token):
-        if secrets.compare_digest(token, os.getenv("API_TOKEN_READER", "")):
-            raise HTTPException(status_code=403, detail="Droits insuffisants")
-
-        raise HTTPException(status_code=401, detail="Token invalide")
 
 #-------------------------------------------------------------------------- #
 
@@ -169,6 +139,7 @@ def create_new_container(
 
     try:
         container = create_container(data.name, data.image)
+        create_virtual_machine(data.name)
         return container
     except requests.exceptions.HTTPError as error:
         if error.response is not None and error.response.status_code == 409:
@@ -198,6 +169,7 @@ def stop_managed_container(
         raise HTTPException(status_code=409, detail="Conteneur déjà arrêté")
 
     stop_container(container_id)
+    update_virtual_machine(container["name"], "offline")
     return get_managed_container(container_id)       
 
 @app.post(
@@ -223,6 +195,7 @@ def start_managed_container(
         raise HTTPException(status_code=409, detail="Conteneur déjà démarré")
 
     start_container(container_id)
+    update_virtual_machine(container["name"], "active")
     return get_managed_container(container_id)
 
 @app.delete(
@@ -245,5 +218,6 @@ def delete_managed_container(
         raise HTTPException(status_code=404, detail="Conteneur introuvable")
 
     delete_container(container_id)
+    delete_virtual_machine(container["name"])
 
     return None        
