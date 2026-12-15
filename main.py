@@ -4,6 +4,7 @@ import os
 import secrets
 
 from fastapi import FastAPI, HTTPException, Header
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from docker_service import (
@@ -123,6 +124,8 @@ def read_container(
     summary="Créer un conteneur géré",
     responses={
         201: {"description": "Conteneur créé"},
+        401: {"description": "Token absent ou invalide"},
+        403: {"description": "Droits insuffisants"},
         409: {"description": "Nom déjà utilisé"},
         422: {"description": "Données invalides"}
     }
@@ -158,6 +161,8 @@ def create_new_container(
     summary="Arrêter un conteneur géré",
     responses={
         200: {"description": "Conteneur arrêté"},
+        401: {"description": "Token absent ou invalide"},
+        403: {"description": "Droits insuffisants"},
         404: {"description": "Conteneur introuvable"},
         409: {"description": "Conteneur déjà arrêté"}
     }
@@ -184,6 +189,8 @@ def stop_managed_container(
     summary="Démarrer un conteneur géré",
     responses={
         200: {"description": "Conteneur démarré"},
+        401: {"description": "Token absent ou invalide"},
+        403: {"description": "Droits insuffisants"},
         404: {"description": "Conteneur introuvable"},
         409: {"description": "Conteneur déjà démarré"}
     }
@@ -211,7 +218,10 @@ def start_managed_container(
     summary="Supprimer un conteneur géré",
     responses={
         204: {"description": "Conteneur supprimé"},
+        401: {"description": "Token absent ou invalide"},
+        403: {"description": "Droits insuffisants"},
         404: {"description": "Conteneur introuvable"}
+
     }
 )
 def delete_managed_container(
@@ -229,7 +239,17 @@ def delete_managed_container(
 
     return None        
 
-@app.post("/webhooks/alerts", status_code=202)
+@app.post(
+    "/webhooks/alerts",
+    status_code=202,
+    summary="Reçoit une alerte et redémarre le conteneur visé",
+    responses={
+        202: {"description": "Alerte acceptée"},
+        401: {"description": "Secret absent ou invalide"},
+        404: {"description": "Conteneur inconnu ou non géré"},
+        422: {"description": "Alerte invalide"}
+    }
+    )
 def receive_alert(
     data: Alert,
     x_webhook_secret: str | None = Header(
@@ -275,3 +295,31 @@ def receive_alert(
         "status": "accepted",
         "container": container["name"]
     }    
+
+@app.get("/metrics", summary="Expose les métriques Prometheus")
+def metrics():
+    containers = get_managed_containers()
+
+    running = sum(
+        1 for container in containers
+        if container["state"] == "running"
+    )
+
+    exited = sum(
+        1 for container in containers
+        if container["state"] == "exited"
+    )
+
+    content = f"""# HELP adminapi_containers Nombre de conteneurs gérés par état
+# TYPE adminapi_containers gauge
+adminapi_containers{{state="running"}} {running}
+adminapi_containers{{state="exited"}} {exited}
+# HELP adminapi_remediations_total Nombre de remédiations effectuées
+# TYPE adminapi_remediations_total counter
+adminapi_remediations_total {remediations_total}
+"""
+
+    return Response(
+        content=content,
+        media_type="text/plain; version=0.0.4"
+    )    
