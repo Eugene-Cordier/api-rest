@@ -38,6 +38,7 @@ services:
       netbox-redis:
         condition: service_started
     environment:
+      CSRF_TRUSTED_ORIGINS: "https://${CODESPACE_NAME}-8080.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
       DB_HOST: netbox-postgres
       DB_NAME: netbox
       DB_USER: netbox
@@ -85,17 +86,17 @@ services:
 
   # Votre micro-API : décommentez ce service au TP3, une fois votre Dockerfile écrit.
   # Dans le réseau de compose, les services se joignent par leur nom, pas par localhost.
-  #
-  # api:
-  #   build: .
-  #   env_file: .env
-  #   environment:
-  #     DOCKER_API_URL: http://docker-api:2375
-  #     NETBOX_URL: http://netbox:8080
-  #   ports:
-  #     - "127.0.0.1:8000:8000"
-  #   depends_on:
-  #     - docker-api
+  # #
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DOCKER_API_URL: http://docker-api:2375
+      NETBOX_URL: http://netbox:8080
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - docker-api
 
 volumes:
   netbox-donnees:
